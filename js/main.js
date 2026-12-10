@@ -192,6 +192,7 @@
   }
 
   function go(name) {
+    if (name === 'songs' && examActive()) { examBlock(); return; } // pred písomkou sa dá len učiť prvouku
     if (name === 'songs' && !singersReady()) {
       queueReward({ kind: 'block' });
       showNextReward();
@@ -1502,7 +1503,8 @@
     $('#school-hint').textContent = dictMode
       ? 'S ktorou mačičkou chceš písať diktát? Za každú vetu bez chyby jej stúpne IQ (od 0 až do 150).'
       : pvMode
-        ? 'S ktorou mačičkou sa chceš učiť prvouku? Za dobre doplnenú úlohu jej stúpne IQ (od 0 až do 150).'
+        ? (examActive() ? 'S ktorou mačičkou sa chceš pripraviť na písomku z prvouky? Úloh je neobmedzene – uč sa, koľko chceš!'
+          : 'S ktorou mačičkou sa chceš učiť prvouku? Za dobre doplnenú úlohu jej stúpne IQ (od 0 až do 150).')
         : 'S ktorou mačičkou sa chceš učiť? Za dobre zvládnutú lekciu jej stúpne IQ (od 0 až do 150).';
     const grid = $('#school-grid');
     grid.innerHTML = '';
@@ -2139,6 +2141,7 @@
   let pvCatId = null;
 
   function pickExercise() {
+    if (examActive()) return pickExamTask();
     const recent = Array.isArray(store.pvRecent) ? store.pvRecent : [];
     const all = PRVOUKA.map((e, i) => i);
     const fresh = all.filter(i => !recent.includes(i));
@@ -2153,27 +2156,33 @@
     pvStop();
     pvCatId = catId;
     const ex = pickExercise();
+    const quiz = ex.type === 'quiz' ? pickQuizQuestions(ex) : null;
     // presne toľko slov, koľko je medzier – žiadne slová navyše
-    const slots = ex.type === 'text'
+    const slots = quiz ? [] : ex.type === 'text'
       ? ex.items.flatMap(s => [...s.matchAll(/\{([^}]+)\}/g)].map(m => m[1]))
-      : ex.answers.slice();
+      : ex.type === 'cards' ? ex.cards.map(c => c.a) : ex.answers.slice();
     const words = shuffle(slots.slice()).map((text, id) => ({ id, text }));
     pv = {
       catId, ex, slots, words, place: slots.map(() => null), sel: null, checked: false,
-      order: ex.type === 'vehicles' ? shuffle(slots.map((s, k) => k)) : null,
+      order: ex.type === 'vehicles' || ex.type === 'cards' ? shuffle(slots.map((s, k) => k)) : null,
+      quiz, ans: quiz ? quiz.map(() => null) : null,
+      exam: examActive(), readyBefore: examActive() ? examReady().pct : 0,
       startIq: iqOf(catId), mood: null, moodT: 0, t: 0, raf: 0,
     };
     save();
     show('prvouka');
     $('#pv-scroll').scrollTop = 0;
     $('#pv-title').textContent = `${ex.icon} ${ex.title}`;
-    $('#pv-ask').textContent = ex.type === 'text'
-      ? 'Chyť slovo a presuň ho do správnej medzery.'
-      : 'Chyť slovo a presuň ho k správnemu obrázku.';
-    $('#pv-progress').textContent = `${slots.length} slov`;
+    $('#pv-ask').textContent = quiz ? 'Pri každej otázke ťukni na správnu odpoveď.'
+      : ex.type === 'text' ? 'Chyť slovo a presuň ho do správnej medzery.'
+        : ex.type === 'cards' ? 'Chyť slovo a presuň ho k správnej kartičke.'
+          : 'Chyť slovo a presuň ho k správnemu obrázku.';
+    $('#pv-progress').textContent = quiz ? `${quiz.length} otázok` : `${slots.length} slov`;
     $('#pv-result').classList.add('hidden');
+    $('#pv-ready').classList.add('hidden');
     $('#btn-pv-check').classList.remove('hidden');
-    $('#pv-bank').classList.remove('hidden');
+    $('#pv-bank').classList.toggle('hidden', !!quiz);
+    renderExamMeter();
     buildPvBody();
     pvRender();
     updatePvCat();
@@ -2281,16 +2290,48 @@
         fig.append(g);
       });
       body.append(fig);
+    } else if (pv.ex.type === 'quiz') {
+      const box = document.createElement('div');
+      box.className = 'pv-quiz';
+      pv.quiz.forEach((q, i) => {
+        const el = document.createElement('div');
+        el.className = 'pvq';
+        const t = document.createElement('div');
+        t.className = 'pvq-q';
+        t.textContent = `${i + 1}. ${q.q}`;
+        const opts = document.createElement('div');
+        opts.className = 'pvq-opts';
+        q.opts.forEach((o, j) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'pvq-opt';
+          b.dataset.q = i;
+          b.dataset.o = j;
+          b.textContent = o.label;
+          opts.append(b);
+        });
+        el.append(t, opts);
+        box.append(el);
+      });
+      body.append(box);
     } else {
+      const cards = pv.ex.type === 'cards';
       const grid = document.createElement('div');
-      grid.className = 'pv-vehicles';
+      grid.className = 'pv-vehicles' + (cards ? ` cards n${pv.slots.length}` : '');
       for (const slot of pv.order) {
         const tile = document.createElement('div');
         tile.className = 'pv-tile';
         const pic = document.createElement('div');
         pic.className = 'pv-pic';
-        pic.textContent = VEHICLE_ICONS[pv.slots[slot]] || '❓';
-        tile.append(pic, gapEl(slot));
+        pic.textContent = cards ? pv.ex.cards[slot].icon : VEHICLE_ICONS[pv.slots[slot]] || '❓';
+        tile.append(pic);
+        if (cards) {
+          const lab = document.createElement('div');
+          lab.className = 'pv-label';
+          lab.textContent = pv.ex.cards[slot].label;
+          tile.append(lab);
+        }
+        tile.append(gapEl(slot));
         grid.append(tile);
       }
       body.append(grid);
@@ -2307,6 +2348,19 @@
   }
 
   function pvRender() {
+    if (pv.quiz) {
+      $$('#pv-body .pvq-opt').forEach(b => {
+        const i = +b.dataset.q, j = +b.dataset.o, o = pv.quiz[i].opts[j];
+        b.classList.toggle('sel', !pv.checked && pv.ans[i] === j);
+        if (pv.checked) {
+          b.disabled = true;
+          b.classList.toggle('ok', o.ok);
+          b.classList.toggle('bad', pv.ans[i] === j && !o.ok);
+        }
+      });
+      $('#btn-pv-check').disabled = pv.ans.some(a => a == null);
+      return;
+    }
     $$('#pv-body .gap').forEach(g => {
       const k = +g.dataset.slot, wid = pv.place[k];
       g.innerHTML = '';
@@ -2414,6 +2468,15 @@
     } else { pv.sel = pv.sel === d.wid ? null : d.wid; audio.blip(); pvRender(); }
   });
   window.addEventListener('pointercancel', () => { if (pvDrag) { pvDragEnd(); if (pv) pvRender(); } });
+  // kvíz: ťuknutie na odpoveď
+  pvRoot.addEventListener('click', e => {
+    const opt = e.target.closest('#pv-body .pvq-opt');
+    if (!opt || !pv || !pv.quiz || pv.checked) return;
+    audio.init();
+    audio.blip();
+    pv.ans[+opt.dataset.q] = +opt.dataset.o;
+    pvRender();
+  });
   // ťuknutie na prázdnu medzeru, keď je vybraté slovo
   pvRoot.addEventListener('click', e => {
     if (!pv || pv.checked || pv.sel == null || e.target.closest('.wchip')) return;
@@ -2430,12 +2493,22 @@
   }
 
   function checkPrvouka() {
-    if (!pv || pv.checked || pv.place.some(p => p == null)) return;
+    if (!pv || pv.checked || (pv.quiz ? pv.ans.some(a => a == null) : pv.place.some(p => p == null))) return;
     audio.init();
     pv.checked = true;
-    const good = pv.slots.filter((s, k) => pv.words[pv.place[k]].text === s).length;
-    const total = pv.slots.length;
+    const results = pv.quiz ? pv.quiz.map((q, i) => q.opts[pv.ans[i]].ok) : pv.slots.map((s, k) => pv.words[pv.place[k]].text === s);
+    const good = results.filter(Boolean).length;
+    const total = results.length;
     const cat = catById(pv.catId);
+    // príprava na písomku: zapamätať si, čo už vie
+    if (pv.exam) {
+      results.forEach((ok, k) => examMark(pv.quiz ? `${pv.ex.id}#q${pv.quiz[k].qi}` : `${pv.ex.id}#${k}`, ok));
+    }
+    if (pv.quiz) {
+      pv.quiz.forEach((q, i) => {
+        if (!results[i]) logMistake('pv', q.q, q.opts[pv.ans[i]].label, q.opts.find(o => o.ok).label, { cat: cat.name });
+      });
+    }
     // chyby do zápisu: pri texte celá veta s medzerou, pri obrázkoch názov úlohy
     const sentOf = [];
     if (pv.ex.type === 'text') {
@@ -2451,7 +2524,9 @@
       const a = pv.words[pv.place[k]].text;
       if (a === r) return;
       const q = pv.ex.type === 'text' ? sentOf[k]
-        : pv.ex.type === 'skeleton' ? `${pv.ex.icon} ${pv.ex.title} – miesto č. ${k + 1}` : `${pv.ex.icon} ${pv.ex.title} – obrázok`;
+        : pv.ex.type === 'skeleton' ? `${pv.ex.icon} ${pv.ex.title} – miesto č. ${k + 1}`
+          : pv.ex.type === 'cards' ? `${pv.ex.icon} ${pv.ex.title} – ${pv.ex.cards[k].icon} ${pv.ex.cards[k].label}`
+            : `${pv.ex.icon} ${pv.ex.title} – obrázok`;
       logMistake('pv', q, a, r, { cat: cat.name });
     });
     const before = iqOf(cat.id);
@@ -2473,7 +2548,8 @@
       pv.mood = 'happy';
     } else {
       v.className = 'dict-verdict bad';
-      v.textContent = `Správne ${good} z ${total}. Červené miesta sú opravené – zelené slovo tam patrí.`;
+      v.textContent = pv.quiz ? `Správne ${good} z ${total}. Zelená odpoveď je správna – zapamätaj si ju.`
+        : `Správne ${good} z ${total}. Červené miesta sú opravené – zelené slovo tam patrí.`;
       if (good) audio.preview(cat.voice, 72); else audio.miss(audio.ui);
       pv.mood = good ? null : 'sad';
     }
@@ -2484,6 +2560,21 @@
       : reward ? `${cat.name} už má plné IQ 🎓` : `${cat.name} tentoraz IQ nedostane – treba aspoň polovicu správne.`;
     $('#pv-earn').innerHTML = coins ? `<div class="earn">+${price(coins)}</div><small>na nákupy</small>` : '';
     $('#pv-progress').textContent = `${good} / ${total}`;
+    if (pv.exam) {
+      const r = examReady();
+      const rd = $('#pv-ready');
+      rd.textContent = r.pct > pv.readyBefore ? `🎯 Pripravenosť na písomku: ${pv.readyBefore} % → ${r.pct} % 🚀`
+        : `🎯 Pripravenosť na písomku: ${r.pct} %${r.pct >= 100 ? ' 🏆' : ''}`;
+      rd.classList.remove('hidden');
+      renderExamMeter();
+      if (r.pct >= 100 && !store.exam.done) {
+        store.exam.done = true;
+        store.coins += 1000;
+        queueReward({ kind: 'coins', icon: '🏆', title: 'Všetko z písomky už vieš!', text: 'Výborne! Opakuj si ďalej, nech to nezabudneš.', amount: 1000 });
+        save();
+        showNextReward();
+      }
+    }
     $('#pv-result').classList.remove('hidden');
     updatePvCat();
     updateWallets();
@@ -2530,8 +2621,66 @@
   for (const k of Object.keys(SUBJECTS)) if (typeof store.packs[k] !== 'number') store.packs[k] = SUBJECTS[k].size;
   const packLeft = subj => store.packs[subj] || 0;
 
+  // ---------- Príprava na písomku z prvouky (js/prvouka-exam.js) ----------
+  // Do dňa EXAM.until vrátane sa dá učiť len Prvouka, bez obmedzenia počtu úloh, a úlohy sú len z učiva na písomku.
+  // Pri každej položke (medzera, otázka) si hra pamätá, koľkokrát za sebou bola správne; 2× za sebou = naučené.
+  // Častejšie prichádzajú úlohy, v ktorých je ešte veľa nenaučeného.
+  const examActive = () => typeof EXAM !== 'undefined' && typeof EXAM_TASKS !== 'undefined' && dayKey() <= EXAM.until;
+  if (!store.exam || typeof store.exam !== 'object') store.exam = { m: {}, done: false };
+  if (!store.exam.m) store.exam.m = {};
+  const EXAM_LEARNED = 2;
+  function examKeys(ex) {
+    if (ex.type === 'quiz') return ex.questions.map((q, i) => `${ex.id}#q${i}`);
+    const n = ex.type === 'text' ? (ex.items.join(' ').match(/\{[^}]+\}/g) || []).length
+      : ex.type === 'cards' ? ex.cards.length : ex.answers.length;
+    return Array.from({ length: n }, (_, k) => `${ex.id}#${k}`);
+  }
+  const EXAM_ALL = typeof EXAM_TASKS === 'undefined' ? [] : EXAM_TASKS.flatMap(examKeys);
+  const examLearned = key => (store.exam.m[key] || 0) >= EXAM_LEARNED;
+  function examMark(key, ok) {
+    store.exam.m[key] = ok ? Math.min(5, (store.exam.m[key] || 0) + 1) : 0;
+  }
+  function examReady() {
+    const n = EXAM_ALL.filter(examLearned).length;
+    return { n, total: EXAM_ALL.length, pct: EXAM_ALL.length ? Math.round((n / EXAM_ALL.length) * 100) : 0 };
+  }
+  function pickExamTask() {
+    const recent = Array.isArray(store.examRecent) ? store.examRecent : [];
+    let pool = EXAM_TASKS.filter(ex => !recent.includes(ex.id));
+    if (!pool.length) pool = EXAM_TASKS.slice();
+    const w = pool.map(ex => examKeys(ex).filter(k => !examLearned(k)).length + 0.5);
+    let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    let ex = pool[pool.length - 1];
+    for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) { ex = pool[i]; break; } }
+    store.examRecent = [...recent, ex.id].slice(-3);
+    return ex;
+  }
+  /** Do kvízu vyberie EXAM.QUIZ_ROUND otázok – najprv tie, ktoré ešte nie sú naučené. */
+  function pickQuizQuestions(ex) {
+    const idx = ex.questions.map((q, i) => i);
+    const fresh = shuffle(idx.filter(i => !examLearned(`${ex.id}#q${i}`)));
+    const known = shuffle(idx.filter(i => examLearned(`${ex.id}#q${i}`)));
+    return shuffle([...fresh, ...known].slice(0, EXAM.QUIZ_ROUND)).map(i => {
+      const q = ex.questions[i];
+      const opts = q.o.map((label, j) => ({ label, ok: j === q.a }));
+      return { qi: i, q: q.q, opts: ex.keep ? opts : shuffle(opts) };
+    });
+  }
+  function examBlock() {
+    if (!rewardQueue.some(r => r.kind === 'exam') && !(rewardCur && rewardCur.kind === 'exam')) queueReward({ kind: 'exam' });
+    showNextReward();
+  }
+  function renderExamMeter() {
+    const on = !!(pv && pv.exam);
+    $('#pv-exam').classList.toggle('hidden', !on);
+    if (!on) return;
+    const r = examReady();
+    $('#pv-exam-txt').textContent = `🎯 Pripravenosť na písomku: ${r.pct} %`;
+    $('#pv-exam-bar').style.width = Math.max(2, r.pct) + '%';
+  }
+
   function useTask(subj) {
-    if (!SUBJECTS[subj]) return;
+    if (!SUBJECTS[subj] || examActive()) return; // pred písomkou sa úlohy neminú
     store.packs[subj] = Math.max(0, packLeft(subj) - 1);
     if (Object.keys(SUBJECTS).every(k => packLeft(k) === 0)) {
       for (const k of Object.keys(SUBJECTS)) store.packs[k] = SUBJECTS[k].size;
@@ -2541,16 +2690,41 @@
   }
   /** Ak sa predmet minul, ukáže správu a vráti false. */
   function canLearn(subj) {
+    if (examActive()) { // pred písomkou: prvouka bez obmedzenia, ostatné zamknuté
+      if (subj === 'pv') return true;
+      examBlock();
+      return false;
+    }
     if (packLeft(subj) > 0) return true;
     queueReward({ kind: 'empty', subj });
     showNextReward();
     return false;
   }
   function renderGamePacks() {
+    const exam = examActive();
+    const songCard = $('.game-card[data-go="songs"]');
+    let st = songCard.querySelector('.gc-pack');
+    if (exam && !st) { st = document.createElement('span'); st.className = 'gc-pack'; songCard.append(st); }
+    if (st) { if (exam) st.textContent = '🔒'; else st.remove(); }
+    songCard.classList.toggle('empty', exam);
+    const ssub = songCard.querySelector('.gc-sub');
+    if (ssub.dataset.orig == null) ssub.dataset.orig = ssub.textContent;
+    ssub.textContent = exam ? 'Pripravuj sa na prvouku.' : ssub.dataset.orig;
     $$('.game-card[data-mode]').forEach(card => {
       const subj = MODE_SUBJECT[card.dataset.mode];
       let tag = card.querySelector('.gc-pack');
       if (!tag) { tag = document.createElement('span'); tag.className = 'gc-pack'; card.append(tag); }
+      const sub = card.querySelector('.gc-sub');
+      if (sub.dataset.orig == null) sub.dataset.orig = sub.textContent;
+      card.classList.toggle('exam', exam && subj === 'pv');
+      if (exam) {
+        const isPv = subj === 'pv';
+        tag.textContent = isPv ? `🎯 ${examReady().pct} %` : '🔒';
+        sub.textContent = isPv ? `Príprava na písomku – ${EXAM.dateText.replace(/^V /, 'v ')} Uč sa, koľko chceš!` : 'Pripravuj sa na prvouku.';
+        card.classList.toggle('empty', !isPv);
+        return;
+      }
+      sub.textContent = sub.dataset.orig;
       const left = packLeft(subj);
       tag.textContent = left ? `📚 ${left}/${SUBJECTS[subj].size}` : '📭';
       card.classList.toggle('empty', !left);
@@ -2762,6 +2936,10 @@
       $('#rw-icon').textContent = '📬';
       $('#rw-title').textContent = 'Nové úlohy!';
       $('#rw-text').textContent = Object.values(SUBJECTS).map(x => x.name).join(' · ');
+    } else if (r.kind === 'exam') {
+      $('#rw-icon').textContent = '📚';
+      $('#rw-title').textContent = 'Pripravuj sa na prvouku';
+      $('#rw-text').textContent = `${EXAM.dateText} je písomka z prvouky. Dovtedy sa dá učiť len Prvouka – ostatné hry sú zamknuté.`;
     } else if (r.kind === 'block') {
       $('#rw-icon').textContent = '🤒';
       $('#rw-title').textContent = 'Hrať sa môžeš, až keď mačička vyzdravie.';
@@ -2809,7 +2987,7 @@
       if (sk && careDue(r.id)) maybePromptCare(r.id);
       showNextReward();
       return;
-    } else if (r.kind === 'care' || r.kind === 'block' || r.kind === 'healed' || r.kind === 'empty' || r.kind === 'refill') {
+    } else if (r.kind === 'care' || r.kind === 'block' || r.kind === 'healed' || r.kind === 'empty' || r.kind === 'refill' || r.kind === 'exam') {
       if (screen === 'games') renderGamePacks();
       closeReward();
       if (screen === 'cat') renderCatDetail();
@@ -3217,7 +3395,7 @@
   // Ikona na ploche iPhonu nechá hru „uspatú“ v pozadí. Keď sa k nej vrátiš,
   // over, či sa na GitHube niečo nezmenilo, a ak áno, načítaj novú verziu
   // (nie počas rozohranej pesničky).
-  const APP_FILES = ['./', 'css/style.css', 'js/songs.js', 'js/audio.js', 'js/cats.js', 'js/shop.js', 'js/game.js', 'js/dictation-sentences.js', 'js/prvouka.js', 'js/main.js'];
+  const APP_FILES = ['./', 'css/style.css', 'js/songs.js', 'js/audio.js', 'js/cats.js', 'js/shop.js', 'js/game.js', 'js/dictation-sentences.js', 'js/prvouka.js', 'js/prvouka-exam.js', 'js/main.js'];
   let fingerprint = null;
   let checking = false;
 
