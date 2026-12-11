@@ -2534,7 +2534,7 @@
     addIq(cat.id, reward);
     const gained = iqOf(cat.id) - before;
     if (reward >= 1) learnDone('pv'); // úspešné učenie sa počíta do odmien
-    const coins = good * PV_COINS + (good === total ? PV_ALL_COINS : 0);
+    const coins = (good * PV_COINS + (good === total ? PV_ALL_COINS : 0)) * coinX();
     store.coins += coins;
     save();
     pvRender();
@@ -2558,7 +2558,7 @@
     $('#pv-iqline').textContent = gained > 0
       ? `${cat.name}: IQ ${pv.startIq} → ${iqOf(cat.id)}${iqOf(cat.id) >= IQ_MAX ? ' · Génius! 🎓' : ''}`
       : reward ? `${cat.name} už má plné IQ 🎓` : `${cat.name} tentoraz IQ nedostane – treba aspoň polovicu správne.`;
-    $('#pv-earn').innerHTML = coins ? `<div class="earn">+${price(coins)}</div><small>na nákupy</small>` : '';
+    $('#pv-earn').innerHTML = coins ? `<div class="earn">+${price(coins)}</div>${coinX() > 1 ? X2_TAG + ' ' : ''}<small>na nákupy</small>` : '';
     $('#pv-progress').textContent = `${good} / ${total}`;
     if (pv.exam) {
       const r = examReady();
@@ -2569,8 +2569,8 @@
       renderExamMeter();
       if (r.pct >= 100 && !store.exam.done) {
         store.exam.done = true;
-        store.coins += 1000;
-        queueReward({ kind: 'coins', icon: '🏆', title: 'Všetko z písomky už vieš!', text: 'Výborne! Opakuj si ďalej, nech to nezabudneš.', amount: 1000 });
+        store.coins += 1000 * coinX();
+        queueReward({ kind: 'coins', icon: '🏆', title: 'Všetko z písomky už vieš!', text: 'Výborne! Opakuj si ďalej, nech to nezabudneš.', amount: 1000 * coinX(), x2: coinX() > 1 });
         save();
         showNextReward();
       }
@@ -2626,6 +2626,9 @@
   // Pri každej položke (medzera, otázka) si hra pamätá, koľkokrát za sebou bola správne; 2× za sebou = naučené.
   // Častejšie prichádzajú úlohy, v ktorých je ešte veľa nenaučeného.
   const examActive = () => typeof EXAM !== 'undefined' && typeof EXAM_TASKS !== 'undefined' && dayKey() <= EXAM.until;
+  // do písomky sú body z prvouky aj odmeny v bodoch dvojnásobné
+  const coinX = () => (examActive() ? 2 : 1);
+  const X2_TAG = '<small class="x2">×2 do písomky</small>';
   if (!store.exam || typeof store.exam !== 'object') store.exam = { m: {}, done: false };
   if (!store.exam.m) store.exam.m = {};
   const EXAM_LEARNED = 2;
@@ -2720,7 +2723,7 @@
       if (exam) {
         const isPv = subj === 'pv';
         tag.textContent = isPv ? `🎯 ${examReady().pct} %` : '🔒';
-        sub.textContent = isPv ? `Príprava na písomku – ${EXAM.dateText.replace(/^V /, 'v ')} Uč sa, koľko chceš!` : 'Pripravuj sa na prvouku.';
+        sub.textContent = isPv ? `Príprava na písomku – ${EXAM.dateText.replace(/^V /, 'v ')} Uč sa, koľko chceš! Body ×2.` : 'Pripravuj sa na prvouku.';
         card.classList.toggle('empty', !isPv);
         return;
       }
@@ -2770,8 +2773,8 @@
       st.day = today;
       if (st.n >= STREAK_DAYS) {
         st.n = 0;
-        store.coins += STREAK_BONUS;
-        queueReward({ kind: 'coins', icon: '📅', title: 'Denné učenie', text: 'Celý týždeň učenia! 🎉', amount: STREAK_BONUS });
+        store.coins += STREAK_BONUS * coinX();
+        queueReward({ kind: 'coins', icon: '📅', title: 'Denné učenie', text: 'Celý týždeň učenia! 🎉', amount: STREAK_BONUS * coinX(), x2: coinX() > 1 });
       }
     }
     save();
@@ -2792,8 +2795,8 @@
       else {
         L.cat -= LEARN_CAT_EVERY;
         L.catMonth = monthKey();
-        store.coins += 5000;
-        queueReward({ kind: 'coins', icon: '🐱', title: 'Mačička zadarmo', text: 'Máš už všetky mačičky, dostávaš body.', amount: 5000 });
+        store.coins += 5000 * coinX();
+        queueReward({ kind: 'coins', icon: '🐱', title: 'Mačička zadarmo', text: 'Máš už všetky mačičky, dostávaš body.', amount: 5000 * coinX(), x2: coinX() > 1 });
       }
     }
     save();
@@ -2806,8 +2809,8 @@
     const free = [];
     for (const it of ITEMS) for (const c of it.colors) { const k = variantKey(it.id, c); if (!store.owned[k]) free.push({ it, c, k }); }
     if (!free.length) {
-      store.coins += 3000;
-      queueReward({ kind: 'coins', icon: '🎁', title: 'Odmena z obchodu', text: 'Máš už všetky veci z obchodu, dostávaš body.', amount: 3000 });
+      store.coins += 3000 * coinX();
+      queueReward({ kind: 'coins', icon: '🎁', title: 'Odmena z obchodu', text: 'Máš už všetky veci z obchodu, dostávaš body.', amount: 3000 * coinX(), x2: coinX() > 1 });
       return;
     }
     const pick = free[rand(free.length)];
@@ -2845,12 +2848,13 @@
       $('#rw-icon').textContent = '🌞';
       $('#rw-title').textContent = 'Denný bonus';
       $('#rw-text').textContent = 'Vyber si denný bonus';
-      amt.innerHTML = '+' + price(DAILY_BONUS);
+      if (!r.amount) { r.amount = DAILY_BONUS * coinX(); r.x2 = coinX() > 1; }
+      amt.innerHTML = '+' + price(r.amount) + (r.x2 ? ' ' + X2_TAG : '');
     } else if (r.kind === 'coins') {
       $('#rw-icon').textContent = r.icon;
       $('#rw-title').textContent = r.title;
       $('#rw-text').textContent = r.text;
-      amt.innerHTML = '+' + price(r.amount);
+      amt.innerHTML = '+' + price(r.amount) + (r.x2 ? ' ' + X2_TAG : '');
     } else if (r.kind === 'item') {
       $('#rw-icon').textContent = '🎁';
       $('#rw-title').textContent = 'Odmena z obchodu';
@@ -2975,7 +2979,7 @@
     if (!r) return;
     audio.init();
     if (r.kind === 'daily') {
-      store.coins += DAILY_BONUS;
+      store.coins += r.amount || DAILY_BONUS;
       store.bonusDay = dayKey();
     } else if (r.kind === 'sick') {
       if (!rewardPick) return;

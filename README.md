@@ -19,6 +19,7 @@ Každú mačku ovládaš jedným palcom. Keď pochúťku chytíš, mačka zamňa
   dieťa sa tak musí učiť aj predmety, ktoré nemá rado (čakanie ani nový deň ich neodomkne).
 - **Písomka z prvouky:** do 14. 12. 2026 (vrátane) sa dá učiť len Prvouka s úlohami z `js/prvouka-exam.js`
   (doplňovačky, kostra, kartičky, kvízy, pravda/nepravda), bez obmedzenia počtu. Ostatné hry sú zamknuté.
+  Body z prvouky aj odmeny v bodoch (denný bonus, týždeň učenia…) sú dovtedy ×2.
   Pripravenosť = položky správne 2× za sebou. Po termíne sa všetko samo vráti.
 - **Večierka:** od 21:00 do 6:00 je cez celú aplikáciu okno „Už je neskoro“ – nedá sa hrať ani učiť a limit sa neodpočítava.
 - **Chyby:** v menu sa zapisujú všetky nesprávne odpovede z limitu aj z učenia (posledných 300) so správnou odpoveďou.

@@ -1111,3 +1111,4 @@ kbd {
 .pvq-opt:disabled { cursor: default; }
 .pv-vehicles.cards.n4 { grid-template-columns: repeat(2, 1fr); }
 .pv-label { font-size: 13px; font-weight: 700; text-align: center; line-height: 1.15; min-height: 2.3em; display: flex; align-items: center; }
+.x2 { display: inline-block; background: #ffe36e; color: #7a4a00; font-weight: 800; border-radius: 999px; padding: 1px 8px; font-size: 12px; vertical-align: middle; }
