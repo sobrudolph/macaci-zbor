@@ -14,7 +14,7 @@
  * Pri doplňovačkách je slov presne toľko, koľko je medzier (žiadne chytáky), a v úlohe sa neopakujú.
  */
 const EXAM = {
-  until: '2026-12-14',            // posledný deň prípravy (deň písomky)
+  until: '2026-12-13',            // posledný deň prípravy; 14. 12. 2026 (deň písomky) bol režim zrušený
   dateText: 'V pondelok 14. 12.', // ako sa termín vypíše deťom
   QUIZ_ROUND: 5,
 };

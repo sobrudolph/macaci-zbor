@@ -17,7 +17,7 @@ Každú mačku ovládaš jedným palcom. Keď pochúťku chytíš, mačka zamňa
 - **Balíčky úloh v učení:** Mačacia škola 2 lekcie, Diktát 4 vety, Prvouka 3 úlohy. Úspešné učenie ubere úlohu
   z balíčka; prázdny predmet sa zamkne („Úlohy sa minuli“) a všetky sa naplnia až keď sa minú všetky –
   dieťa sa tak musí učiť aj predmety, ktoré nemá rado (čakanie ani nový deň ich neodomkne).
-- **Písomka z prvouky:** do 14. 12. 2026 (vrátane) sa dá učiť len Prvouka s úlohami z `js/prvouka-exam.js`
+- **Písomka z prvouky:** režim prípravy, teraz vypnutý (skončil 13. 12. 2026, zapne sa dátumom `EXAM.until`). Kým platí, dá sa učiť len Prvouka s úlohami z `js/prvouka-exam.js`
   (doplňovačky, kostra, kartičky, kvízy, pravda/nepravda), bez obmedzenia počtu. Ostatné hry sú zamknuté.
   Body z prvouky aj odmeny v bodoch (denný bonus, týždeň učenia…) sú dovtedy ×2.
   Pripravenosť = položky správne 2× za sebou. Po termíne sa všetko samo vráti.
