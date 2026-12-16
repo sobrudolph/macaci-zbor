@@ -120,6 +120,35 @@
     return { cls: 'fat0', label: 'Štíhla', bonus: 0 };
   }
 
+  // ---------- Špina: mačku treba raz za 5 dní vykúpať šampónom ----------
+  // Špina rastie sama od 0 do 100 %. Pri 100 % je mačka špinavá, smrdí a dá menej bodov za pesničku.
+  // Nekúpené mačky sa nešpinia. Vykúpaním sa špina vynuluje a minie sa 1 šampón.
+  const BATH_DAYS = 5;
+  const DIRT_BONUS = -0.15;      // špinavá mačka: −15 % bodov za pesničku
+  const DIRT_MIN_BATH = 20;      // čistejšiu mačku netreba kúpať (šampón by sa zbytočne minul)
+  const BATH_MS = BATH_DAYS * 86400000;
+  if (!store.dirt || typeof store.dirt !== 'object') store.dirt = {};
+  if (!store.soap || typeof store.soap !== 'object') store.soap = { 's-berry': 1 }; // prvý šampón zadarmo
+  // mačky kúpené ešte pred kúpaním začnú rôzne zašpinené, aby nebolo treba kúpať všetky v jeden deň
+  for (const id of store.cats) {
+    if (!store.dirt[id]) store.dirt[id] = { v: Math.round(Math.random() * 60), t: now0 };
+  }
+  function dirtOf(id) {
+    const d = store.dirt[id];
+    if (!d || !ownsCat(id)) return 0;
+    return clampN(d.v + (Math.max(0, Date.now() - d.t) / BATH_MS) * 100, 0, 100);
+  }
+  function setDirt(id, v) { store.dirt[id] = { v: clampN(v, 0, 100), t: Date.now() }; }
+  const isDirty = id => dirtOf(id) >= 99.5;
+  function dirtLabel(v) {
+    if (v >= 99.5) return { cls: 'dirt2', label: 'Špinavá!' };
+    if (v >= 40) return { cls: 'dirt1', label: 'Zašpinená' };
+    return { cls: 'dirt0', label: 'Čistá' };
+  }
+  const dirtBar = v => `<div class="hbar dirt"><i style="width:${Math.max(3, Math.round(v))}%"></i></div>`;
+  /** Malý ukazovateľ špiny s mydlom (zoznam mačiek). */
+  const dirtRow = v => `<span class="dirt-row${v >= 99.5 ? ' max' : ''}"><small>🧼</small>${dirtBar(v)}</span>`;
+
   // ---------- Oblečenie ----------
   const outfitOf = id => resolveOutfit(store.outfits[id]);
   function equip(catId, slot, key) {
@@ -134,7 +163,7 @@
   function syncGame() {
     const cats = chosenCats();
     game.setCats(cats);
-    game.looks = cats.map(c => ({ outfit: outfitOf(c.id), hunger: hungerShown(c.id), fat: fatOf(c.id), sick: isSick(c.id) }));
+    game.looks = cats.map(c => ({ outfit: outfitOf(c.id), hunger: hungerShown(c.id), fat: fatOf(c.id), dirt: ownsCat(c.id) ? dirtOf(c.id) : null, sick: isSick(c.id) }));
   }
   // spievať môžu len kúpené mačky – ak by bola v zbore zamknutá, nahradí ju kúpená
   for (const key of ['catL', 'catR']) {
@@ -173,7 +202,10 @@
     const g = prepCanvas(cv, px, px);
     const f = FOCUS[focus] || FOCUS.full;
     const s = px / f.h;
-    drawCat(g, cat, px / 2 - f.cx * s, px / 2 - f.cy * s, 105 * s, Object.assign({ t: 0.6, outfit, fat: fatOf(cat.id), sick: isSick(cat.id) }, st));
+    drawCat(g, cat, px / 2 - f.cx * s, px / 2 - f.cy * s, 105 * s, Object.assign({ t: 0.6, outfit, fat: fatOf(cat.id), dirt: focus === 'full' ? dirtOf(cat.id) : 0, sick: isSick(cat.id) }, st));
+  }
+  function paintSoap(cv, soap, px) {
+    drawShampoo(prepCanvas(cv, px, px), soap, px / 2, px / 2, px * 0.4);
   }
   function paintFood(cv, food, px) {
     const g = prepCanvas(cv, px, px);
@@ -205,6 +237,7 @@
     if (name !== 'lesson') lessonStop();
     if (name !== 'dictation') dictStop();
     if (name !== 'prvouka') pvStop();
+    stage.bath = null; // odchod z detailu kúpeľ zruší (šampón sa minie až na konci)
     if (name === 'cats') renderCats();
     if (name === 'shop') renderShop();
     if (name === 'mistakes') renderMistakes();
@@ -351,13 +384,21 @@
     // upozornenie na hladné mačky
     const hungryCats = chosenCats().filter(c => ownsCat(c.id) && hungerOf(c.id) < 25);
     const hungry = hungryCats.map(c => c.name);
+    const dirtyCats = chosenCats().filter(c => isDirty(c.id));
     const hint = $('#songs-hint');
-    hint.classList.toggle('hidden', !hungry.length);
+    hint.classList.toggle('hidden', !hungry.length && !dirtyCats.length);
+    hint.textContent = '';
     if (hungry.length) {
       const one = hungryCats[0];
       hint.textContent = hungry.length > 1
         ? `${hungry.join(' a ')} sú ${hungryCats.some(c => c.g === 'm') ? 'hladní' : 'hladné'} – za pesničku dostaneš menej bodov. Nakŕm ich v Mačkách.`
         : `${one.name} je ${gx(one, 'hladný', 'hladná', 'hladné')} – za pesničku dostaneš menej bodov. Nakŕm ${gx(one, 'ho', 'ju', 'ho')} v Mačkách.`;
+    }
+    if (dirtyCats.length) {
+      const one = dirtyCats[0];
+      hint.textContent += (hungry.length ? ' ' : '') + (dirtyCats.length > 1
+        ? `🧼 ${dirtyCats.map(c => c.name).join(' a ')} sú ${dirtyCats.some(c => c.g === 'm') ? 'špinaví' : 'špinavé'} – za pesničku dostaneš menej bodov. Vykúp ich v Mačkách.`
+        : `🧼 ${one.name} je ${gx(one, 'špinavý', 'špinavá', 'špinavé')} – za pesničku dostaneš menej bodov. Vykúp ${gx(one, 'ho', 'ju', 'ho')} v Mačkách.`);
     }
   }
 
@@ -396,7 +437,7 @@
     $$('.slot').forEach(el => {
       const cat = Number(el.dataset.slot) === 0 ? l : r;
       el.querySelector('.slot-name').textContent = cat.name;
-      el.querySelector('.hslot').innerHTML = ownsCat(cat.id) ? hungerBar(hungerOf(cat.id)) : '';
+      el.querySelector('.hslot').innerHTML = ownsCat(cat.id) ? hungerBar(hungerOf(cat.id)) + dirtRow(dirtOf(cat.id)) : '';
       paintCat(el.querySelector('canvas'), cat, 76, outfitOf(cat.id), 'full', { noBed: true });
     });
     $$('#cat-grid .cat-card').forEach(el => {
@@ -410,7 +451,7 @@
       if (!locked && id === r.id) tags.push('P');
       el.querySelector('.badge').textContent = locked ? '🔒' : isSick(id) ? '🤒' : tags.join(' ');
       el.classList.toggle('sel', tags.length > 0);
-      el.querySelector('.hslot').innerHTML = locked ? `<span class="lock-price">${price(catPrice(cat))}</span>` : hungerBar(hungerOf(id));
+      el.querySelector('.hslot').innerHTML = locked ? `<span class="lock-price">${price(catPrice(cat))}</span>` : hungerBar(hungerOf(id)) + dirtRow(dirtOf(id));
       paintCat(el.querySelector('canvas'), cat, 84, outfitOf(id), 'full', { sad: !locked && hungerOf(id) < 25 });
     });
   }
@@ -426,14 +467,18 @@
 
   // ---------- Detail mačky: kŕmenie a šatník ----------
   let catTab = 'feed';
-  const stage = { chew: 0, food: null, foodT: 0, hearts: [], t: 0, last: 0, raf: 0 };
+  const stage = { chew: 0, food: null, foodT: 0, hearts: [], t: 0, last: 0, raf: 0, bath: null, sparks: [], geo: null };
 
   function renderCatDetail() {
     const cat = catById(detailId);
     $('#cat-title').textContent = cat.name;
     const locked = !ownsCat(cat.id);
     const sickNow = !locked && isSick(cat.id);
-    for (const sel of ['#cat-hunger', '.assign', '#cat-tabs', '#cat-panel']) $(sel).classList.toggle('hidden', locked || sickNow);
+    if (stage.bath && (locked || sickNow || stage.bath.id !== cat.id)) stage.bath = null;
+    const bathing = !!stage.bath;
+    for (const sel of ['#cat-hunger', '.assign', '#cat-tabs']) $(sel).classList.toggle('hidden', locked || sickNow || bathing);
+    $('#cat-panel').classList.toggle('hidden', locked || sickNow);
+    $('#cat-stage').classList.toggle('bathing', bathing);
     $('#btn-rename').classList.toggle('hidden', locked);
     $('#cat-buy').classList.toggle('hidden', !locked);
     $('#cat-sick').classList.toggle('hidden', !sickNow);
@@ -451,7 +496,10 @@
     $$('#cat-tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === catTab));
     const panel = $('#cat-panel');
     panel.innerHTML = '';
-    if (catTab === 'feed') renderFeed(cat, panel); else renderWardrobe(cat, panel);
+    if (bathing) renderBathing(cat, panel);
+    else if (catTab === 'feed') renderFeed(cat, panel);
+    else if (catTab === 'bath') renderBath(cat, panel);
+    else renderWardrobe(cat, panel);
   }
 
   function updateDetailStatus() {
@@ -460,11 +508,18 @@
     const m = moodOf(v);
     const fat = fatOf(cat.id);
     const wt = weightOf(fat);
+    const dirt = dirtOf(cat.id);
+    const dl = dirtLabel(dirt);
+    const bathIn = Math.ceil((100 - dirt) / 100 * BATH_DAYS);
     $('#cat-hunger').innerHTML = `
       <div class="hrow"><span>Sýtosť</span><b class="${m.cls}">${Math.round(v)} % · ${m.label}</b></div>
       ${hungerBar(v)}
       <div class="hnote">${m.bonus > 0 ? `Najedená mačka spieva lepšie: +${Math.round(m.bonus * 100)} % bodov` :
         m.bonus < 0 ? `Hladná mačka spieva slabšie: −${Math.round(-m.bonus * 100)} % bodov` : 'Nakŕm ju nad 60 % a získaš bonus k bodom'}</div>
+      <div class="hrow w"><span>🧼 Špina</span><b class="${dl.cls}">${Math.round(dirt)} % · ${dl.label}</b></div>
+      ${dirtBar(dirt)}
+      <div class="hnote">${isDirty(cat.id) ? `Špinavá mačka dá −${Math.round(-DIRT_BONUS * 100)} % bodov za pesničku. Vykúp ju šampónom!` :
+        `Kúpať sa musí raz za ${BATH_DAYS} dní. Ďalší kúpeľ: o ${bathIn} ${bathIn === 1 ? 'deň' : bathIn < 5 ? 'dni' : 'dní'}.`}</div>
       <div class="hrow w"><span>Váha</span><b class="${wt.cls}">${wt.label}</b></div>
       <div class="hbar fat"><i style="width:${Math.max(3, Math.round(fat))}%"></i></div>
       <div class="hnote">${fat >= 60 ? `Prejedená mačka sa ťažko hýbe a dá −${Math.round(-wt.bonus * 100)} % bodov. Schudne len pohybom v hre – bude to trvať viac pesničiek.` :
@@ -483,6 +538,7 @@
     if (ownsCat(id)) return;
     store.cats.push(id);
     store.hunger[id] = { v: HUNGER_START, t: Date.now() };
+    setDirt(id, 0); // nová mačička je čistá
     delete store.fat[id];
     save();
   }
@@ -629,6 +685,138 @@
     renderCatDetail();
   }
 
+  // ---------- Kúpeľ: vybrať šampón a prstom mačku vydrhnúť ----------
+  const SCRUB_LEN = 11;    // koľko „výšok mačky“ treba prejsť prstom
+  const RINSE_SEC = 1.8;   // oplachovanie na konci
+
+  function renderBath(cat, panel) {
+    shopTab = 'soap';
+    const soaps = SHAMPOOS.filter(x => (store.soap[x.id] || 0) > 0);
+    if (!soaps.length) {
+      panel.append(emptyBox('Nemáš žiadny šampón. Kúp ho v obchode a potom mačku vykúp.', '🧼 Kúpiť šampón'));
+      return;
+    }
+    const p = document.createElement('p');
+    p.className = 'hint';
+    p.textContent = 'Vyber šampón a vydrhni mačku prstom. Na 1 kúpeľ treba 1 šampón.';
+    const grid = document.createElement('div');
+    grid.className = 'food-grid';
+    for (const x of soaps) {
+      const b = document.createElement('button');
+      b.className = 'food-card';
+      b.innerHTML = `<canvas></canvas><span class="fc-name"></span><span class="fc-sub">máš ${store.soap[x.id]}</span>`;
+      b.querySelector('.fc-name').textContent = x.name;
+      paintSoap(b.querySelector('canvas'), x, 54);
+      b.addEventListener('click', () => startBath(cat, x));
+      grid.append(b);
+    }
+    const more = document.createElement('button');
+    more.className = 'btn small soft more';
+    more.dataset.go = 'shop';
+    more.textContent = '🛒 Kúpiť ďalší šampón';
+    panel.append(p, grid, more);
+  }
+
+  function startBath(cat, soap) {
+    audio.init();
+    if (dirtOf(cat.id) < DIRT_MIN_BATH) {
+      toast(`${cat.name} je ešte ${gx(cat, 'čistý', 'čistá', 'čisté')} – šampón si odlož 🧼`);
+      return;
+    }
+    audio.blip();
+    stage.bath = { id: cat.id, soap, from: dirtOf(cat.id), p: 0, phase: 'scrub', t: 0, foam: [], last: null, snd: 0 };
+    stage.food = null;
+    renderCatDetail();
+    $('.cat-scroll').scrollTop = 0;
+  }
+
+  function renderBathing(cat, panel) {
+    const box = document.createElement('div');
+    box.className = 'bath-box';
+    box.innerHTML = `<p class="bath-txt"></p><div class="hbar bath"><i id="bath-bar"></i></div>
+      <button class="btn small soft" type="button" id="bath-stop">Zrušiť kúpeľ</button>`;
+    box.querySelector('#bath-stop').addEventListener('click', () => { audio.blip(); stage.bath = null; renderCatDetail(); });
+    panel.append(box);
+    updateBathing();
+  }
+  function updateBathing() {
+    const b = stage.bath, bar = $('#bath-bar');
+    if (!b || !bar) return;
+    bar.style.width = Math.round(b.p * 100) + '%';
+    $('.bath-txt').textContent = b.phase === 'rinse' ? '🚿 Oplachujem…' : `🧽 Drhni mačku prstom! ${Math.round(b.p * 100)} %`;
+    $('#bath-stop').classList.toggle('hidden', b.phase === 'rinse');
+  }
+
+  const foamColor = soap => (soap.foam.length ? soap.foam[rand(soap.foam.length)] : '#ffffff');
+  function scrub(x, y) {
+    const b = stage.bath, geo = stage.geo;
+    if (!b || b.phase !== 'scrub' || !geo) return;
+    const { cx, by, size } = geo;
+    const from = b.last || { x, y };
+    const d = Math.hypot(x - from.x, y - from.y);
+    b.last = { x, y };
+    const ux = (x - cx) / size * 105, uy = (y - by) / size * 105; // súradnice mačky
+    if (Math.abs(ux) > 52 || uy < -108 || uy > 6) return;
+    b.p = Math.min(1, b.p + Math.min(d, size * 0.4) / (size * SCRUB_LEN));
+    // pena pod prstom (tvár necháme odkrytú)
+    if (d > 2 && b.foam.length < 110) {
+      for (let i = 0; i < 2; i++) {
+        const fx = ux + (Math.random() - 0.5) * 18, fy = uy + (Math.random() - 0.5) * 18;
+        if (Math.abs(fx) < 21 && Math.abs(fy + 60) < 15) continue;
+        b.foam.push({ x: fx, y: fy, r: 4 + Math.random() * 6, c: foamColor(b.soap) });
+      }
+    }
+    if (audio.ctx && audio.ctx.currentTime > b.snd) {
+      b.snd = audio.ctx.currentTime + 0.14;
+      audio.noise(audio.ctx.currentTime, 0.07, audio.ui, 'bandpass', 2200 + Math.random() * 900, 1.2, 0.12);
+    }
+    if (b.p >= 1) finishScrub();
+    updateBathing();
+  }
+  /** Mačka je vydrhnutá: minie sa šampón a špina sa vynuluje hneď, oplachovanie je už len na pozeranie. */
+  function finishScrub() {
+    const b = stage.bath;
+    b.phase = 'rinse';
+    b.t = 0;
+    store.soap[b.soap.id] = Math.max(0, (store.soap[b.soap.id] || 0) - 1);
+    if (!store.soap[b.soap.id]) delete store.soap[b.soap.id];
+    setDirt(b.id, 0);
+    save();
+    syncGame();
+    if (audio.ctx) audio.noise(audio.ctx.currentTime, 0.12, audio.ui, 'lowpass', 1800, 0.7, RINSE_SEC);
+  }
+  function endBath() {
+    const cat = catById(stage.bath.id);
+    stage.bath = null;
+    for (let i = 0; i < 16; i++) {
+      stage.sparks.push({ x: (Math.random() - 0.5) * 110, y: -10 - Math.random() * 105, r: 4 + Math.random() * 5, life: 0.8 + Math.random() * 1.2, ph: Math.random() * 6 });
+    }
+    stage.chew = 0.5;
+    audio.preview(cat.voice, 81);
+    toast(`${cat.name} je ${gx(cat, 'čistučký', 'čistučká', 'čistučké')} a voňavučk${gx(cat, 'ý', 'á', 'é')}! ✨`);
+    renderCatDetail();
+  }
+
+  {
+    const cv = $('#cat-stage');
+    const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    cv.addEventListener('pointerdown', e => {
+      if (!stage.bath) return;
+      e.preventDefault();
+      audio.init();
+      try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      stage.bath.last = null;
+      stage.bath.down = e.pointerId;
+      scrub(...at(e));
+    });
+    cv.addEventListener('pointermove', e => {
+      if (stage.bath && stage.bath.down === e.pointerId) scrub(...at(e));
+    });
+    const up = e => { if (stage.bath && stage.bath.down === e.pointerId) { stage.bath.down = null; stage.bath.last = null; } };
+    cv.addEventListener('pointerup', up);
+    cv.addEventListener('pointercancel', up);
+  }
+
   function renderWardrobe(cat, panel) {
     const own = store.outfits[cat.id] || {};
     let any = false;
@@ -699,7 +887,7 @@
     g.clearRect(0, 0, w, h);
     stage.t += dt;
     const cat = catById(detailId);
-    const size = Math.min(h * 0.6, w * 0.42);
+    const size = Math.min(h * 0.6, w * (stage.bath ? 0.55 : 0.42)); // pri kúpeli je väčšia
     const cx = w / 2, by = h * 0.86;
     const mouthY = by - size * 0.47;
 
@@ -719,16 +907,29 @@
     stage.chew = Math.max(0, stage.chew - dt);
     const chewing = stage.chew > 0;
     const hungry = ownsCat(cat.id) && hungerOf(cat.id) < 25;
+    stage.geo = { cx, by, size };
+    const bath = stage.bath && stage.bath.id === cat.id ? stage.bath : null;
+    if (bath) {
+      bath.t += dt;
+      if (bath.phase === 'rinse' && bath.t >= RINSE_SEC) endBath();
+    }
+    const tub = (fn, ...a) => { g.save(); g.translate(cx, by); g.scale(size / 105, size / 105); fn(g, ...a); g.restore(); };
+    if (bath) tub(drawTubBack);
     drawCat(g, cat, cx, by, size, {
       t: stage.t,
-      outfit: outfitOf(cat.id),
+      outfit: bath ? null : outfitOf(cat.id),
       fat: fatOf(cat.id),
+      dirt: bath ? bath.from * (1 - bath.p) : dirtOf(cat.id),
       mouth: chewing ? 0.35 + 0.35 * Math.sin(stage.t * 20) : 0,
       blink: !chewing && (stage.t % 3.2) < 0.12,
-      sad: hungry && !chewing,
+      sad: hungry && !chewing && !bath,
       sick: isSick(cat.id),
       look: Math.sin(stage.t * 0.8) * 0.5,
     });
+    if (bath) tub(drawTubFront, bath, bath.phase === 'rinse' ? Math.min(1, bath.t / RINSE_SEC) : 0, stage.t);
+    if (stage.sparks.length) tub(drawSparks, stage.sparks, stage.t);
+    for (const p of stage.sparks) p.life -= dt;
+    stage.sparks = stage.sparks.filter(p => p.life > 0);
     for (const p of stage.hearts) {
       p.life -= dt; p.y += p.vy * dt;
       g.globalAlpha = Math.max(0, Math.min(1, p.life));
@@ -748,7 +949,7 @@
     updateWallets();
     const tabs = $('#shop-tabs');
     tabs.innerHTML = '';
-    for (const t of [{ id: 'food', name: 'Jedlo', icon: '🍗' }, { id: 'cats', name: 'Mačičky', icon: '🐱' }, ...SLOTS]) {
+    for (const t of [{ id: 'food', name: 'Jedlo', icon: '🍗' }, { id: 'soap', name: 'Šampóny', icon: '🧼' }, { id: 'cats', name: 'Mačičky', icon: '🐱' }, ...SLOTS]) {
       const b = document.createElement('button');
       b.className = 'tab' + (shopTab === t.id ? ' active' : '');
       b.innerHTML = `<span>${t.icon}</span>${t.name}`;
@@ -758,7 +959,7 @@
     const active = tabs.querySelector('.active');
     if (active) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
-    const isFood = shopTab === 'food' || shopTab === 'cats';
+    const isFood = shopTab === 'food' || shopTab === 'cats' || shopTab === 'soap';
     if (!ownsCat(shopModel)) shopModel = store.catL;
     $('#shop-model').classList.toggle('hidden', isFood);
     if (!isFood) {
@@ -769,6 +970,7 @@
     const list = $('#shop-list');
     list.innerHTML = '';
     if (shopTab === 'cats') renderCatShop(list);
+    else if (shopTab === 'soap') renderSoapShop(list);
     else if (isFood) renderFoodShop(list);
     else renderItemShop(list, shopTab);
   }
@@ -854,6 +1056,27 @@
         }));
         list.append(card);
       }
+    }
+  }
+
+  function renderSoapShop(list) {
+    const p = document.createElement('p');
+    p.className = 'hint';
+    p.textContent = `Mačky sa špinia a raz za ${BATH_DAYS} dní ich treba vykúpať. Na 1 kúpeľ treba 1 šampón. Kúpeľ nájdeš pri mačke v Mačkách.`;
+    list.append(p);
+    for (const x of SHAMPOOS) {
+      const card = document.createElement('div');
+      card.className = 'shop-card';
+      card.innerHTML = `<canvas></canvas><div class="sc-main"><div class="sc-name"></div><div class="sc-sub">${x.note} · máš: <b>${store.soap[x.id] || 0}</b></div></div>`;
+      card.querySelector('.sc-name').textContent = x.name;
+      paintSoap(card.querySelector('canvas'), x, 64);
+      card.append(buyButton(x.price, () => {
+        store.soap[x.id] = (store.soap[x.id] || 0) + 1;
+        toast(`${x.name} je kúpený`);
+        card.querySelector('.sc-sub b').textContent = store.soap[x.id];
+        refreshPoor();
+      }));
+      list.append(card);
     }
   }
 
@@ -3278,7 +3501,8 @@
     const cats = chosenCats();
     const bonus = cats.reduce((s, c) => s + (ownsCat(c.id) ? moodOf(hungerOf(c.id)).bonus : 0), 0);
     const fatPen = cats.reduce((s, c) => s + weightOf(fatOf(c.id)).bonus, 0);
-    const earned = Math.max(0, Math.round((SONG_BASE + SONG_PER_DIFF * current.difficulty) * r.acc * (1 + bonus + fatPen)));
+    const dirtPen = cats.reduce((s, c) => s + (isDirty(c.id) ? DIRT_BONUS : 0), 0);
+    const earned = Math.max(0, Math.round((SONG_BASE + SONG_PER_DIFF * current.difficulty) * r.acc * (1 + bonus + fatPen + dirtPen)));
     store.coins += earned;
     // chudnutie: podľa toho, koľko sa mačka v pesničke nachodila
     const slim = [];
@@ -3292,10 +3516,10 @@
     });
     save();
     syncGame();
-    setTimeout(() => showResult(r, isNew, earned, bonus, fatPen, slim), r.cleared ? 900 : 600);
+    setTimeout(() => showResult(r, isNew, earned, bonus, fatPen, dirtPen, slim), r.cleared ? 900 : 600);
   };
 
-  function showResult(r, isNew, earned, bonus, fatPen, slim = []) {
+  function showResult(r, isNew, earned, bonus, fatPen, dirtPen, slim = []) {
     if (game.mode !== 'over') return;
     $('#res-title').textContent = r.cleared ? 'Hotovo!' : 'Mačky sú ešte hladné!';
     const stars = $('#res-stars');
@@ -3314,6 +3538,7 @@
     if (bonus > 0.001) notes.push(`najedené mačky +${Math.round(bonus * 100)} %`);
     if (bonus < -0.001) notes.push(`hladné mačky −${Math.round(-bonus * 100)} %`);
     if (fatPen < -0.001) notes.push(`tučné mačky −${Math.round(-fatPen * 100)} %`);
+    if (dirtPen < -0.001) notes.push(`špinavé mačky −${Math.round(-dirtPen * 100)} %`);
     $('#res-earn').innerHTML = `<div class="earn">+${price(earned)}</div><small>na nákupy${notes.length ? ' · ' + notes.join(' · ') : ''}</small>`;
     for (const s of slim) {
       const d = document.createElement('small');

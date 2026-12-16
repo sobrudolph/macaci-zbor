@@ -453,7 +453,7 @@ class Game {
   }
 
   /** Ukazovateľ sýtosti pod mačkou v menu. */
-  _hungerBar(x, y, v) {
+  _hungerBar(x, y, v, dirt) {
     const g = this.g;
     const w = this.catSize * 0.9, h = Math.max(6, this.catSize * 0.07);
     const x0 = x - w / 2 + h;
@@ -462,11 +462,26 @@ class Game {
     g.fillStyle = v >= 60 ? '#8be08b' : v >= 25 ? '#ffd34d' : '#ff6b7d';
     if (v > 1) { rrPath(g, x0, y, Math.max(h, (w - h) * v / 100), h, h / 2); g.fill(); }
     drawSnack(g, 'fish', x0 - h * 1.4, y + h / 2, h * 1.1, -0.2);
-    if (v < 25) {
+    // ukazovateľ špiny pod sýtosťou (hnedý, plný = treba kúpať)
+    const dirty = dirt >= 99.5;
+    if (dirt != null) {
+      const y2 = y + h * 1.9;
+      g.fillStyle = 'rgba(30,20,50,0.3)';
+      rrPath(g, x0, y2, w - h, h, h / 2); g.fill();
+      g.fillStyle = dirty ? '#6b4726' : '#b98a5a';
+      if (dirt > 1) { rrPath(g, x0, y2, Math.max(h, (w - h) * dirt / 100), h, h / 2); g.fill(); }
+      // mydlo s bublinkami
+      const sx = x0 - h * 1.4, sy = y2 + h / 2;
+      g.strokeStyle = OUT; g.lineWidth = Math.max(1, h * 0.16);
+      rrPath(g, sx - h * 0.95, sy - h * 0.5, h * 1.9, h * 1.2, h * 0.5); g.fillStyle = '#ff9fc6'; g.fill(); g.stroke();
+      circ(g, sx + h * 0.5, sy - h * 0.65, h * 0.38); g.fillStyle = '#ffffff'; g.fill(); g.stroke();
+    }
+    const need = [v < 25 ? 'Hladná!' : '', dirty ? 'Špinavá!' : ''].filter(Boolean).join(' ');
+    if (need) {
       g.font = `700 ${Math.round(h * 1.9)}px ${FONT}`;
       g.textAlign = 'center'; g.textBaseline = 'top';
       g.fillStyle = '#ffffff';
-      g.fillText('Hladná!', x, y + h * 1.6);
+      g.fillText(need, x, y + h * (dirt != null ? 3.5 : 1.6));
     }
   }
 
@@ -530,9 +545,10 @@ class Game {
         tilt: clamp(c.vel * 0.00025, -0.12, 0.12),
         outfit: look.outfit,
         fat: look.fat || 0,
+        dirt: look.dirt || 0,
         noBed: !idle,
       });
-      if (idle && look.hunger != null) this._hungerBar(c.x, this.catBottom + this.catSize * 0.2, look.hunger);
+      if (idle && look.hunger != null) this._hungerBar(c.x, this.catBottom + this.catSize * 0.2, look.hunger, look.dirt);
     }
 
     // častice a texty

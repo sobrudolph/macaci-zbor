@@ -700,3 +700,42 @@ function drawFood(g, food, x, y, r) {
   }
   g.restore();
 }
+
+// ---------- Šampóny ----------
+// 1 šampón = 1 kúpeľ. foam = farby peny. Nový šampón stačí pridať sem.
+const SHAMPOOS = [
+  { id: 's-berry', name: 'Jahodový šampón', note: 'ružová pena', color: '#ff6f91', foam: ['#ffffff', '#ffd9e6', '#ffc2d8'], price: 500 },
+  { id: 's-mint', name: 'Mätový šampón', note: 'zelená pena', color: '#45c49c', foam: ['#ffffff', '#d5f7ea', '#bdf0dd'], price: 500 },
+  { id: 's-lavender', name: 'Levanduľový šampón', note: 'fialová pena', color: '#9b6be0', foam: ['#ffffff', '#e8dcff', '#d8c6fb'], price: 500 },
+  { id: 's-rainbow', name: 'Dúhový šampón', note: 'dúhová pena', color: '#ff9a3c', rainbow: true, foam: ['#ffb3b3', '#ffd9a8', '#fff3a8', '#c4f0c4', '#bfe0ff', '#dccbff'], price: 900 },
+];
+
+/** Nakreslí fľašu šampónu. */
+function drawShampoo(g, soap, x, y, r) {
+  g.save(); g.translate(x, y);
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  g.strokeStyle = OUT; g.lineWidth = Math.max(1.5, r * 0.07);
+  // pumpička
+  rrPath(g, -r * 0.1, -r * 0.85, r * 0.2, r * 0.4, r * 0.05); g.fillStyle = '#ffffff'; g.fill(); g.stroke();
+  rrPath(g, -r * 0.5, -r * 1.0, r * 0.72, r * 0.22, r * 0.1); g.fill(); g.stroke();
+  rrPath(g, -r * 0.3, -r * 0.55, r * 0.6, r * 0.24, r * 0.06); g.fill(); g.stroke();
+  // fľaša
+  rrPath(g, -r * 0.6, -r * 0.36, r * 1.2, r * 1.3, r * 0.26);
+  if (soap.rainbow) {
+    const gr = g.createLinearGradient(0, -r * 0.36, 0, r * 0.94);
+    ['#ff8a8a', '#ffc36b', '#fff176', '#8be08b', '#7cc6ff', '#b49bff'].forEach((c, i) => gr.addColorStop(i / 5, c));
+    g.fillStyle = gr;
+  } else g.fillStyle = soap.color;
+  g.fill(); g.stroke();
+  // etiketa s labkou
+  circ(g, 0, r * 0.3, r * 0.4); g.fillStyle = '#fffaf0'; g.fill(); g.stroke();
+  g.fillStyle = soap.color;
+  ell(g, 0, r * 0.4, r * 0.17, r * 0.14); g.fill();
+  for (const [px, py] of [[-0.22, 0.2], [-0.08, 0.1], [0.08, 0.1], [0.22, 0.2]]) { circ(g, px * r, py * r, r * 0.065); g.fill(); }
+  // bublinky
+  g.lineWidth = Math.max(1, r * 0.045);
+  for (const [bx, by, br] of [[0.78, -0.5, 0.17], [0.58, -0.84, 0.1], [0.9, -0.86, 0.08]]) {
+    circ(g, bx * r, by * r, br * r); g.fillStyle = '#e6f5ff'; g.fill(); g.stroke();
+  }
+  g.restore();
+}

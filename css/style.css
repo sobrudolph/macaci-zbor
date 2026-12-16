@@ -415,7 +415,7 @@ kbd {
 
 .seg {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   background: rgba(255, 255, 255, .12);
   border-radius: 14px;
   padding: 4px;
@@ -1112,3 +1112,19 @@ kbd {
 .pv-vehicles.cards.n4 { grid-template-columns: repeat(2, 1fr); }
 .pv-label { font-size: 13px; font-weight: 700; text-align: center; line-height: 1.15; min-height: 2.3em; display: flex; align-items: center; }
 .x2 { display: inline-block; background: #ffe36e; color: #7a4a00; font-weight: 800; border-radius: 999px; padding: 1px 8px; font-size: 12px; vertical-align: middle; }
+
+/* ---------- Špina a kúpeľ ---------- */
+.hbar.dirt i { background: linear-gradient(90deg, #d9b48a, #8a5a30); }
+.hrow b.dirt0 { color: #9bf09b; }
+.hrow b.dirt1 { color: #f0c894; }
+.hrow b.dirt2 { color: #ff9aa8; }
+.dirt-row { display: flex; align-items: center; gap: 3px; margin-top: 3px; }
+.dirt-row small { font-size: 10px; line-height: 1; }
+.dirt-row .hbar { height: 6px; }
+.dirt-row.max .hbar { box-shadow: 0 0 0 2px #ff6b7d; }
+#cat-tabs button { font-size: 15px; padding-left: 2px; padding-right: 2px; }
+#cat-stage.bathing { height: 44vh; touch-action: none; cursor: grab; }
+.bath-box { display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; padding: 6px 4px; }
+.bath-txt { margin: 0; font-size: 18px; font-weight: 700; }
+.hbar.bath { height: 16px; }
+.hbar.bath i { background: linear-gradient(90deg, #ff9fc6, #8fd3f5); transition: width .12s; }

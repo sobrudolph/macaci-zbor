@@ -520,10 +520,131 @@ function drawSickFace(g, t) {
   }
 }
 
+/*
+ * Špinavá mačka (st.dirt 0..100): od 25 % pribúdajú fľaky od blata, pri 100 % smrdí a lietajú okolo nej muchy.
+ * Kreslí sa kódom pre každú mačku, aj pre tie, ktoré pribudnú.
+ */
+// [x, y, veľkosť, od koľkých % je fľak vidieť]
+const DIRT_BODY = [[-20, -34, 8, 25], [17, -22, 9, 35], [-6, -14, 7, 50], [26, -40, 6, 65], [-28, -18, 6, 75], [4, -32, 6, 85]];
+const DIRT_HEAD = [[21, -73, 6, 30], [-22, -56, 6, 45], [-13, -82, 5.5, 60], [19, -49, 5, 80], [6, -84, 4.5, 90]];
+function drawDirt(g, cat, spots, dirt) {
+  const v = parseInt(cat.body.slice(1), 16);
+  const lum = 0.3 * (v >> 16) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255);
+  g.save();
+  g.fillStyle = lum < 95 ? '#a88560' : '#6b4726'; // na tmavej srsti svetlejšie blato
+  for (const [x, y, r, from] of spots) {
+    const a = Math.min(1, (dirt - from) / 12);
+    if (a <= 0) continue;
+    g.globalAlpha = a * 0.72;
+    g.beginPath();
+    for (const [dx, dy, rr] of [[0, 0, 1], [0.8, 0.35, 0.6], [-0.7, 0.45, 0.55], [0.15, -0.75, 0.5]]) {
+      g.moveTo(x + dx * r + rr * r, y + dy * r);
+      g.arc(x + dx * r, y + dy * r, rr * r, 0, Math.PI * 2);
+    }
+    g.fill();
+    circ(g, x + r * 1.6, y - r * 0.9, r * 0.2); g.fill();
+  }
+  g.restore();
+}
+function drawStink(g, t) {
+  g.save();
+  g.lineCap = 'round';
+  g.strokeStyle = 'rgba(150,190,70,0.85)';
+  g.lineWidth = 3;
+  for (const [x, ph] of [[-45, 0], [-54, 1.6], [46, 0.8]]) {
+    g.beginPath();
+    for (let i = 0; i <= 8; i++) {
+      const yy = -74 - i * 4 - ((t * 5 + ph) % 4);
+      const xx = x + Math.sin(i * 0.95 + t * 3 + ph) * 3.2;
+      if (i) g.lineTo(xx, yy); else g.moveTo(xx, yy);
+    }
+    g.stroke();
+  }
+  // muchy
+  for (const ph of [0, 2.6]) {
+    const x = Math.cos(t * 1.7 + ph) * 47, y = -96 + Math.sin(t * 2.9 + ph) * 13;
+    g.fillStyle = 'rgba(235,245,255,0.9)';
+    ell(g, x - 2.6, y - 2.6, 3, 1.7, 0.6); g.fill();
+    ell(g, x + 2.6, y - 2.6, 3, 1.7, -0.6); g.fill();
+    g.fillStyle = OUT;
+    ell(g, x, y, 2.8, 2.2); g.fill();
+  }
+  g.restore();
+}
+
+// ---------- Kúpeľ: vaňa, pena, voda (v súradniciach mačky) ----------
+function drawTubBack(g) {
+  g.lineJoin = 'round';
+  ell(g, 0, -33, 66, 12);
+  g.fillStyle = '#e6f5ff'; g.fill();
+  g.lineWidth = 3; g.strokeStyle = OUT; g.stroke();
+  ell(g, 0, -31, 60, 9);
+  g.fillStyle = '#8fd3f5'; g.fill();
+}
+function drawFoamDot(g, x, y, r, col) {
+  circ(g, x, y, r);
+  g.fillStyle = col; g.fill();
+  g.lineWidth = 1; g.strokeStyle = 'rgba(90,140,190,0.45)'; g.stroke();
+  circ(g, x - r * 0.35, y - r * 0.35, r * 0.25);
+  g.fillStyle = 'rgba(255,255,255,0.95)'; g.fill();
+}
+/** rinse 0..1 = oplachovanie: pena steká dolu a padá voda. */
+function drawTubFront(g, bath, rinse, t) {
+  g.save();
+  // pena na mačke
+  g.globalAlpha = 1 - rinse;
+  for (const f of bath.foam) drawFoamDot(g, f.x, Math.max(f.y, Math.min(-12, f.y + rinse * 46)), f.r, f.c);
+  g.globalAlpha = 1;
+  if (rinse > 0) {
+    g.strokeStyle = 'rgba(120,200,245,0.9)'; g.lineWidth = 2.6; g.lineCap = 'round';
+    for (let i = 0; i < 16; i++) {
+      const x = -44 + i * 5.9, y = -132 + ((t * 190 + i * 37) % 100);
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 9); g.stroke();
+    }
+  }
+  // predná stena vane
+  g.beginPath();
+  g.moveTo(-66, -33);
+  g.ellipse(0, -33, 66, 12, 0, Math.PI, 0, true);
+  g.bezierCurveTo(66, -6, 56, 9, 42, 9);
+  g.lineTo(-42, 9);
+  g.bezierCurveTo(-56, 9, -66, -6, -66, -33);
+  g.closePath();
+  g.fillStyle = '#ffffff'; g.fill();
+  g.save(); g.clip();
+  g.fillStyle = 'rgba(143,200,240,0.28)';
+  g.fillRect(-70, -4, 140, 16);
+  g.restore();
+  g.lineWidth = 3; g.strokeStyle = OUT; g.lineJoin = 'round'; g.stroke();
+  for (const s of [-1, 1]) { ell(g, s * 34, 11, 7, 4); g.fillStyle = '#ffd34d'; g.fill(); g.lineWidth = 2.5; g.stroke(); }
+  // labka na vani
+  g.fillStyle = bath.soap.color;
+  ell(g, 0, -5, 6, 4.8); g.fill();
+  for (const [x, y] of [[-7.5, -11], [-2.7, -14], [2.7, -14], [7.5, -11]]) { circ(g, x, y, 2.3); g.fill(); }
+  // pena na hladine
+  const cols = bath.soap.foam;
+  for (let i = 0; i < 15; i++) {
+    const a = Math.PI - (i / 14) * Math.PI;
+    drawFoamDot(g, Math.cos(a) * 58, -31 + Math.sin(a) * 9 + Math.sin(t * 2 + i) * 0.8, 5 + ((i * 7) % 4), cols[i % cols.length]);
+  }
+  g.restore();
+}
+function drawSparks(g, list, t) {
+  g.save();
+  g.lineWidth = 1.2; g.strokeStyle = '#d99a1c'; g.fillStyle = '#fff3a8';
+  for (const p of list) {
+    g.globalAlpha = Math.max(0, Math.min(1, p.life * 2));
+    starPath(g, p.x, p.y, p.r * (0.75 + 0.25 * Math.sin(t * 9 + p.ph)), p.r * 0.28);
+    g.fill(); g.stroke();
+  }
+  g.restore();
+}
+
 function drawCat(g, cat, x, y, size, st = {}) {
   if (st.sick) st = Object.assign({}, st, { sad: true, mouth: 0, tilt: 0, squash: 0, noBed: true, blink: false });
   const t = st.t || 0;
   const sq = st.squash || 0;
+  const dirt = st.sick ? 0 : st.dirt || 0; // chorá mačka je pod perinou
   const k = size / 105;
   const outfit = typeof resolveOutfit === 'function' ? catOutfit(cat, st.outfit) : null;
   const showBase = !(st.outfit && cat.acc && st.outfit[baseAccSlot(cat.acc)]);
@@ -564,7 +685,7 @@ function drawCat(g, cat, x, y, size, st = {}) {
   g.strokeStyle = OUT;
   ell(g, 0, -30, 37, 30);
   g.fillStyle = cat.body; g.fill();
-  g.save(); ell(g, 0, -30, 37, 30); g.clip(); bodyPattern(g, cat); layer('clip'); g.restore();
+  g.save(); ell(g, 0, -30, 37, 30); g.clip(); bodyPattern(g, cat); if (dirt > 25) drawDirt(g, cat, DIRT_BODY, dirt); layer('clip'); g.restore();
   g.strokeStyle = OUT; g.lineWidth = 3;
   ell(g, 0, -30, 37, 30); g.stroke();
   layer('over');
@@ -594,7 +715,7 @@ function drawCat(g, cat, x, y, size, st = {}) {
   }
   ell(g, 0, -62, 31, 28);
   g.fillStyle = cat.body; g.fill();
-  g.save(); ell(g, 0, -62, 31, 28); g.clip(); headPattern(g, cat); g.restore();
+  g.save(); ell(g, 0, -62, 31, 28); g.clip(); headPattern(g, cat); if (dirt > 25) drawDirt(g, cat, DIRT_HEAD, dirt); g.restore();
   g.strokeStyle = OUT; g.lineWidth = 3;
   ell(g, 0, -62, 31, 28); g.stroke();
   drawFace(g, cat, st);
@@ -607,6 +728,7 @@ function drawCat(g, cat, x, y, size, st = {}) {
   if (showBase) drawNeckAcc(g, cat);
   layer('front');
   if (st.sick) drawSickBlanket(g);
+  if (dirt >= 99.5) drawStink(g, t);
   g.restore();
 }
 

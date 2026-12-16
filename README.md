@@ -29,6 +29,9 @@ Každú mačku ovládaš jedným palcom. Keď pochúťku chytíš, mačka zamňa
 - **22 pesničiek v 4 obtiažnostiach:** pôvodné skladby (aj rap, rock a metal) a melódie, ktoré sú voľné dielo (Hviezdička, Óda na radosť, Pre Elišku, Kánon, Brat Jakub, Zvončeky, Malá nočná hudba, Jar, V jaskyni horského kráľa, Turecký pochod, Kankán, Na krásnom modrom Dunaji).
 - **Obchod:** za body z pesničiek kupuješ jedlo (granule, konzervy, mlieko, mlsky) a viac ako 50 druhov oblečenia, okuliarov, obojkov, vodítok a pelechov, každý vo veľa farbách.
 - **Starostlivosť:** mačky časom a po pesničkách vyhladnú. Najedené mačky dajú bonus k bodom, hladné menej. Prekŕmené mačky rýchlo priberú a ťažko sa hýbu. Schudnú len pohybom v pesničkách, postupne za viac hier.
+- **Kúpanie:** špina rastie od 0 do 100 % za 5 dní (`BATH_DAYS` v `js/main.js`), na mačke pribúdajú fľaky od blata.
+  Špinavá mačka (100 %) dá o 15 % menej bodov za pesničku. Kúpe sa v detaile mačky (🛁 Kúpeľ): vybrať šampón
+  a prstom ju vydrhnúť. 1 kúpeľ = 1 šampón z obchodu (500, dúhový 900, zoznam `SHAMPOOS` v `js/shop.js`). Nekúpené mačky sa nešpinia.
 - **Diktát:** mačička pomaly 2× nadiktuje po slovensky jednu vetu z 5 slov (2. ročník ZŠ – veľké písmená, dĺžne, mäkčene, otázky),
   dieťa ju napíše a na konci sa opraví s vysvetlením chyby. Za vetu bez chyby +3 IQ, za každú chybu −1 IQ (najnižšie 0). Číta sa cez hlas zariadenia
   (iPhone/iPad aj Android – ak chýba slovenský hlas, hra ukáže, kde ho doinštalovať). Vety sú v `js/dictation-sentences.js`.
